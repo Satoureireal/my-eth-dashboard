@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ETH Stable Terminal v2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background-color: #0d1117; color: #c9d1d9; font-family: 'Segoe UI', sans-serif; }
+        .glass-card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+        .status-ok { background: #238636; box-shadow: 0 0 8px #238636; }
+        .status-err { background: #da3633; box-shadow: 0 0 8px #da3633; }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+    <div class="max-w-7xl mx-auto space-y-6">
+        
+        <div class="flex justify-between items-center bg-[#0d1117] p-2">
+            <h1 class="text-xl font-black text-blue-500 tracking-tighter italic">ETH_TERMINAL_2026</h1>
+            <div class="flex gap-4 text-[10px] font-mono">
+                <span>API PRICE: <span id="dot-price" class="status-dot status-err"></span></span>
+                <span>RPC BLOCK: <span id="dot-rpc" class="status-dot status-err"></span></span>
+            </div>
+        </div>
+
+        <div class="glass-card p-6 border-t-4 border-blue-600 shadow-xl">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div class="md:col-span-2 border-r border-gray-800">
+                    <p class="text-xs text-gray-500 uppercase font-bold">Giá Ethereum (Live)</p>
+                    <div id="live-price" class="text-5xl font-black text-white mt-1">$0,000.00</div>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-500 uppercase font-bold">Giá Trung Bình (DCA)</p>
+                    <div id="avg-price" class="text-2xl font-bold text-purple-400 mt-1">$0.00</div>
+                </div>
+                <div>
+                    <p class="text-xs text-gray-500 uppercase font-bold">Tài Sản Lời/Lỗ</p>
+                    <div id="pnl-display" class="text-2xl font-bold mt-1 text-gray-600">--%</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card h-[500px] overflow-hidden">
+            <div id="tv-chart" class="h-full w-full"></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="glass-card p-6">
+                <h3 class="text-xs font-bold text-gray-500 uppercase mb-4 border-b border-gray-800 pb-2">Network On-chain</h3>
+                <div class="space-y-4">
+                    <div class="flex justify-between">
+                        <span class="text-sm">Block mới nhất</span>
+                        <span id="net-block" class="font-mono text-blue-400 font-bold">#-------</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-sm">Phí Gas</span>
+                        <span id="net-gas" class="font-mono text-orange-400 font-bold">-- Gwei</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-sm">Số dư ETH</span>
+                        <span id="total-eth" class="font-mono text-green-400 font-bold text-lg">0.00 ETH</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card p-6 lg:col-span-2">
+                <h3 class="text-xs font-bold text-gray-500 uppercase mb-4 border-b border-gray-800 pb-2">Thêm lệnh giao dịch</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <input type="number" id="t-price" placeholder="Giá khớp (USD)" class="bg-[#0d1117] border border-gray-700 p-3 rounded-lg outline-none focus:border-blue-500">
+                    <input type="number" id="t-amount" placeholder="Số lượng (ETH)" class="bg-[#0d1117] border border-gray-700 p-3 rounded-lg outline-none focus:border-blue-500">
+                    <button onclick="addOrder()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition py-3">XÁC NHẬN LỆNH</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+    <script>
+        // Khởi tạo Chart
+        new TradingView.widget({
+            "autosize": true, "symbol": "BINANCE:ETHUSDT", "interval": "D",
+            "theme": "dark", "style": "1", "locale": "vi", "container_id": "tv-chart"
+        });
+
+        let currentPrice = 0;
+        let trades = JSON.parse(localStorage.getItem('eth_trades_v2')) || [];
+
+        // 1. API Giá đa nguồn (Binance + CryptoCompare Fallback)
+        async function fetchPrice() {
+            try {
+                // Thử Binance trước
+                const res = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=ETHUSDT');
+                if (!res.ok) throw new Error();
+                const data = await res.json();
+                currentPrice = parseFloat(data.price);
+                updateUIState('dot-price', true);
+            } catch (e) {
+                try {
+                    // Dự phòng nếu Binance lỗi
+                    const res = await fetch('https://min-api.cryptocompare.com/data/price?fsym=ETH&tsyms=USD');
+                    const data = await res.json();
+                    currentPrice = data.USD;
+                    updateUIState('dot-price', true);
+                } catch (err) {
+                    updateUIState('dot-price', false);
+                }
+            }
+            document.getElementById('live-price').innerText = `$${currentPrice.toLocaleString()}`;
+            updatePortfolio();
+        }
+
+        // 2. RPC Blockchain đa nguồn (Cloudflare + Ankr Fallback)
+        async function fetchBlockchain() {
+            const rpcs = ['https://cloudflare-eth.com', 'https://rpc.ankr.com/eth'];
+            for (let rpc of rpcs) {
+                try {
+                    const provider = new ethers.providers.JsonRpcProvider(rpc);
+                    const block = await provider.getBlockNumber();
+                    const gas = await provider.getGasPrice();
+                    document.getElementById('net-block').innerText = `#${block.toLocaleString()}`;
+                    document.getElementById('net-gas').innerText = `${Math.round(ethers.utils.formatUnits(gas, 'gwei'))} Gwei`;
+                    updateUIState('dot-rpc', true);
+                    return; // Thoát nếu thành công
+                } catch (e) {
+                    updateUIState('dot-rpc', false);
+                }
+            }
+        }
+
+        function updateUIState(id, ok) {
+            document.getElementById(id).className = `status-dot ${ok ? 'status-ok' : 'status-err'}`;
+        }
+
+        function addOrder() {
+            const price = parseFloat(document.getElementById('t-price').value);
+            const amount = parseFloat(document.getElementById('t-amount').value);
+            if (!price || !amount) return;
+            trades.push({ price, amount });
+            localStorage.setItem('eth_trades_v2', JSON.stringify(trades));
+            updatePortfolio();
+        }
+
+        function updatePortfolio() {
+            let totalEth = 0, totalCost = 0;
+            trades.forEach(t => {
+                totalEth += t.amount;
+                totalCost += (t.price * t.amount);
+            });
+
+            const avgPrice = totalEth > 0 ? (totalCost / totalEth) : 0;
+            const pnl = avgPrice > 0 ? ((currentPrice - avgPrice) / avgPrice * 100) : 0;
+
+            document.getElementById('total-eth').innerText = `${totalEth.toFixed(4)} ETH`;
+            document.getElementById('avg-price').innerText = `$${avgPrice.toLocaleString(undefined, {maximumFractionDigits:2})}`;
+            
+            const pnlEl = document.getElementById('pnl-display');
+            pnlEl.innerText = `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}%`;
+            pnlEl.className = `text-2xl font-bold mt-1 ${pnl >= 0 ? 'text-green-500' : 'text-red-500'}`;
+        }
+
+        // Chạy khởi động
+        fetchPrice();
+        fetchBlockchain();
+        setInterval(fetchPrice, 5000);
+        setInterval(fetchBlockchain, 15000);
+    </script>
+</body>
+</html>

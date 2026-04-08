@@ -3,167 +3,233 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ETH Stable Terminal v2</title>
+    <title>ETH Terminal v2.0 | Rei Edition</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
     <style>
-        body { background-color: #0d1117; color: #c9d1d9; font-family: 'Segoe UI', sans-serif; }
-        .glass-card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; }
-        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-        .status-ok { background: #238636; box-shadow: 0 0 8px #238636; }
-        .status-err { background: #da3633; box-shadow: 0 0 8px #da3633; }
+        :root {
+            --bg-main: #0a0c10;
+            --card-bg: #11141b;
+            --accent: #4f46e5;
+            --success: #10b981;
+            --danger: #f43f5e;
+        }
+        body { 
+            background-color: var(--bg-main); 
+            color: #f8fafc; 
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            letter-spacing: -0.01em;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .glass { background: var(--card-bg); border: 1px solid rgba(255,255,255,0.05); }
+        .neon-glow { text-shadow: 0 0 15px rgba(79, 70, 229, 0.4); }
+        input, select { transition: all 0.2s ease; }
+        input:focus { border-color: var(--accent) !important; box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.2); }
+        .status-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
     </style>
 </head>
-<body class="p-4 md:p-6">
-    <div class="max-w-7xl mx-auto space-y-6">
+<body class="min-h-screen flex flex-col">
+
+    <nav class="border-b border-gray-800 bg-black/50 backdrop-blur-md sticky top-0 z-50 px-6 py-3 flex justify-between items-center">
+        <div class="flex items-center gap-2">
+            <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center">
+                <i class="fab fa-ethereum text-white"></i>
+            </div>
+            <span class="font-extrabold text-lg tracking-tighter">ETH<span class="text-indigo-500">PRO</span> 2.0</span>
+        </div>
+        <div class="flex gap-6 items-center text-[11px] font-bold tracking-widest text-gray-500">
+            <div class="flex items-center gap-2">
+                <span id="dot-price" class="w-2 h-2 rounded-full bg-red-500 status-pulse"></span> PRICE FEED
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="dot-rpc" class="w-2 h-2 rounded-full bg-red-500 status-pulse"></span> NETWORK
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-1 p-4 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-[1600px] mx-auto w-full">
         
-        <div class="flex justify-between items-center bg-[#0d1117] p-2">
-            <h1 class="text-xl font-black text-blue-500 tracking-tighter italic">ETH_TERMINAL_2026</h1>
-            <div class="flex gap-4 text-[10px] font-mono">
-                <span>API PRICE: <span id="dot-price" class="status-dot status-err"></span></span>
-                <span>RPC BLOCK: <span id="dot-rpc" class="status-dot status-err"></span></span>
+        <div class="lg:col-span-8 space-y-6">
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="glass p-5 rounded-2xl">
+                    <p class="text-[10px] text-gray-500 font-bold uppercase mb-1">Current Price</p>
+                    <h2 id="live-price" class="text-3xl font-black mono text-white tracking-tighter">$0,000.00</h2>
+                </div>
+                <div class="glass p-5 rounded-2xl">
+                    <p class="text-[10px] text-gray-500 font-bold uppercase mb-1">Avg Cost (DCA)</p>
+                    <h2 id="avg-price" class="text-3xl font-black mono text-indigo-400 tracking-tighter">$0.00</h2>
+                </div>
+                <div class="glass p-5 rounded-2xl border-l-4 border-indigo-600">
+                    <p class="text-[10px] text-gray-500 font-bold uppercase mb-1">Total P&L</p>
+                    <h2 id="pnl-display" class="text-3xl font-black mono tracking-tighter">--%</h2>
+                </div>
+            </div>
+
+            <div class="glass rounded-3xl overflow-hidden h-[550px] shadow-2xl relative">
+                <div id="tv-chart" class="h-full w-full"></div>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="glass p-4 rounded-xl flex items-center gap-3">
+                    <i class="fas fa-gas-pump text-orange-500 text-sm"></i>
+                    <div>
+                        <p class="text-[9px] text-gray-500 uppercase">Gas Price</p>
+                        <p id="net-gas" class="text-sm font-bold mono">-- Gwei</p>
+                    </div>
+                </div>
+                <div class="glass p-4 rounded-xl flex items-center gap-3">
+                    <i class="fas fa-cube text-blue-500 text-sm"></i>
+                    <div>
+                        <p class="text-[9px] text-gray-500 uppercase">Latest Block</p>
+                        <p id="net-block" class="text-sm font-bold mono">#-------</p>
+                    </div>
+                </div>
+                <div class="glass p-4 rounded-xl flex items-center gap-3">
+                    <i class="fas fa-wallet text-green-500 text-sm"></i>
+                    <div>
+                        <p class="text-[9px] text-gray-500 uppercase">ETH Balance</p>
+                        <p id="total-eth" class="text-sm font-bold mono">0.000 ETH</p>
+                    </div>
+                </div>
+                <div class="glass p-4 rounded-xl flex items-center gap-3">
+                    <i class="fas fa-clock text-gray-500 text-sm"></i>
+                    <div>
+                        <p class="text-[9px] text-gray-500 uppercase">Sync Status</p>
+                        <p id="sync-time" class="text-sm font-bold mono text-indigo-500">LIVE</p>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <div class="glass-card p-6 border-t-4 border-blue-600 shadow-xl">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div class="md:col-span-2 border-r border-gray-800">
-                    <p class="text-xs text-gray-500 uppercase font-bold">Giá Ethereum (Live)</p>
-                    <div id="live-price" class="text-5xl font-black text-white mt-1">$0,000.00</div>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500 uppercase font-bold">Giá Trung Bình (DCA)</p>
-                    <div id="avg-price" class="text-2xl font-bold text-purple-400 mt-1">$0.00</div>
-                </div>
-                <div>
-                    <p class="text-xs text-gray-500 uppercase font-bold">Tài Sản Lời/Lỗ</p>
-                    <div id="pnl-display" class="text-2xl font-bold mt-1 text-gray-600">--%</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="glass-card h-[500px] overflow-hidden">
-            <div id="tv-chart" class="h-full w-full"></div>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="glass-card p-6">
-                <h3 class="text-xs font-bold text-gray-500 uppercase mb-4 border-b border-gray-800 pb-2">Network On-chain</h3>
+        <div class="lg:col-span-4 space-y-6">
+            
+            <div class="glass p-6 rounded-3xl">
+                <h3 class="text-sm font-bold mb-6 flex items-center gap-2">
+                    <i class="fas fa-exchange-alt text-indigo-500"></i> ENTRY TERMINAL
+                </h3>
                 <div class="space-y-4">
-                    <div class="flex justify-between">
-                        <span class="text-sm">Block mới nhất</span>
-                        <span id="net-block" class="font-mono text-blue-400 font-bold">#-------</span>
+                    <div>
+                        <label class="text-[10px] text-gray-500 font-bold uppercase ml-1">Trade Price (USD)</label>
+                        <input type="number" id="t-price" placeholder="0.00" class="w-full bg-[#080a0f] border border-gray-800 p-4 rounded-xl text-lg mono outline-none mt-1">
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-sm">Phí Gas</span>
-                        <span id="net-gas" class="font-mono text-orange-400 font-bold">-- Gwei</span>
+                    <div>
+                        <label class="text-[10px] text-gray-500 font-bold uppercase ml-1">Amount (ETH)</label>
+                        <input type="number" id="t-amount" placeholder="0.00" class="w-full bg-[#080a0f] border border-gray-800 p-4 rounded-xl text-lg mono outline-none mt-1">
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-sm">Số dư ETH</span>
-                        <span id="total-eth" class="font-mono text-green-400 font-bold text-lg">0.00 ETH</span>
-                    </div>
+                    <button onclick="addOrder()" class="w-full py-4 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold rounded-2xl transition-all shadow-lg shadow-indigo-900/20 active:scale-95">
+                        EXECUTE TRADE
+                    </button>
                 </div>
             </div>
 
-            <div class="glass-card p-6 lg:col-span-2">
-                <h3 class="text-xs font-bold text-gray-500 uppercase mb-4 border-b border-gray-800 pb-2">Thêm lệnh giao dịch</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <input type="number" id="t-price" placeholder="Giá khớp (USD)" class="bg-[#0d1117] border border-gray-700 p-3 rounded-lg outline-none focus:border-blue-500">
-                    <input type="number" id="t-amount" placeholder="Số lượng (ETH)" class="bg-[#0d1117] border border-gray-700 p-3 rounded-lg outline-none focus:border-blue-500">
-                    <button onclick="addOrder()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg transition py-3">XÁC NHẬN LỆNH</button>
+            <div class="glass rounded-3xl overflow-hidden flex flex-col h-[400px]">
+                <div class="p-5 border-b border-gray-800 flex justify-between items-center bg-white/5">
+                    <h3 class="text-xs font-bold uppercase tracking-widest">Trade Journal</h3>
+                    <button onclick="clearTrades()" class="text-[9px] text-gray-500 hover:text-red-500 uppercase">Clear All</button>
                 </div>
+                <div id="history-list" class="flex-1 overflow-y-auto p-4 space-y-3">
+                    </div>
             </div>
         </div>
-    </div>
+    </main>
 
     <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
     <script>
-        // Khởi tạo Chart
+        // 1. CHART INITIALIZATION
         new TradingView.widget({
-            "autosize": true, "symbol": "BINANCE:ETHUSDT", "interval": "D",
-            "theme": "dark", "style": "1", "locale": "vi", "container_id": "tv-chart"
+            "autosize": true, "symbol": "BINANCE:ETHUSDT", "interval": "60", "theme": "dark",
+            "style": "1", "locale": "vi", "container_id": "tv-chart", "hide_side_toolbar": false
         });
 
         let currentPrice = 0;
-        let trades = JSON.parse(localStorage.getItem('eth_trades_v2')) || [];
+        let trades = JSON.parse(localStorage.getItem('eth_v2_final')) || [];
 
-        // 1. API Giá đa nguồn (Binance + CryptoCompare Fallback)
+        // 2. STABLE API FETCHERS
         async function fetchPrice() {
             try {
-                // Thử Binance trước
                 const res = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=ETHUSDT');
-                if (!res.ok) throw new Error();
                 const data = await res.json();
                 currentPrice = parseFloat(data.price);
-                updateUIState('dot-price', true);
-            } catch (e) {
-                try {
-                    // Dự phòng nếu Binance lỗi
-                    const res = await fetch('https://min-api.cryptocompare.com/data/price?fsym=ETH&tsyms=USD');
-                    const data = await res.json();
-                    currentPrice = data.USD;
-                    updateUIState('dot-price', true);
-                } catch (err) {
-                    updateUIState('dot-price', false);
-                }
-            }
-            document.getElementById('live-price').innerText = `$${currentPrice.toLocaleString()}`;
-            updatePortfolio();
+                document.getElementById('live-price').innerText = `$${currentPrice.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+                setStatus('dot-price', true);
+                updatePortfolio();
+            } catch (e) { setStatus('dot-price', false); }
         }
 
-        // 2. RPC Blockchain đa nguồn (Cloudflare + Ankr Fallback)
         async function fetchBlockchain() {
-            const rpcs = ['https://cloudflare-eth.com', 'https://rpc.ankr.com/eth'];
-            for (let rpc of rpcs) {
-                try {
-                    const provider = new ethers.providers.JsonRpcProvider(rpc);
-                    const block = await provider.getBlockNumber();
-                    const gas = await provider.getGasPrice();
-                    document.getElementById('net-block').innerText = `#${block.toLocaleString()}`;
-                    document.getElementById('net-gas').innerText = `${Math.round(ethers.utils.formatUnits(gas, 'gwei'))} Gwei`;
-                    updateUIState('dot-rpc', true);
-                    return; // Thoát nếu thành công
-                } catch (e) {
-                    updateUIState('dot-rpc', false);
-                }
-            }
+            try {
+                const provider = new ethers.providers.JsonRpcProvider('https://cloudflare-eth.com');
+                const block = await provider.getBlockNumber();
+                const gas = await provider.getGasPrice();
+                document.getElementById('net-block').innerText = `#${block.toLocaleString()}`;
+                document.getElementById('net-gas').innerText = `${Math.round(ethers.utils.formatUnits(gas, 'gwei'))} Gwei`;
+                setStatus('dot-rpc', true);
+            } catch (e) { setStatus('dot-rpc', false); }
         }
 
-        function updateUIState(id, ok) {
-            document.getElementById(id).className = `status-dot ${ok ? 'status-ok' : 'status-err'}`;
+        function setStatus(id, ok) {
+            const el = document.getElementById(id);
+            el.className = `w-2 h-2 rounded-full ${ok ? 'bg-emerald-500' : 'bg-rose-500 status-pulse'}`;
         }
 
+        // 3. CORE LOGIC
         function addOrder() {
             const price = parseFloat(document.getElementById('t-price').value);
             const amount = parseFloat(document.getElementById('t-amount').value);
             if (!price || !amount) return;
-            trades.push({ price, amount });
-            localStorage.setItem('eth_trades_v2', JSON.stringify(trades));
+            
+            trades.unshift({ price, amount, time: new Date().toLocaleTimeString() });
+            localStorage.setItem('eth_v2_final', JSON.stringify(trades));
+            
+            document.getElementById('t-price').value = '';
+            document.getElementById('t-amount').value = '';
             updatePortfolio();
         }
 
         function updatePortfolio() {
             let totalEth = 0, totalCost = 0;
+            const history = document.getElementById('history-list');
+            history.innerHTML = '';
+
             trades.forEach(t => {
                 totalEth += t.amount;
                 totalCost += (t.price * t.amount);
+                history.innerHTML += `
+                    <div class="flex justify-between items-center p-3 rounded-xl bg-[#080a0f] border border-gray-800/50">
+                        <div>
+                            <p class="text-xs font-bold text-emerald-400">BUY <span class="text-gray-500 font-normal">@ ${t.price.toLocaleString()}</span></p>
+                            <p class="text-[9px] text-gray-600">${t.time}</p>
+                        </div>
+                        <p class="text-sm font-bold mono text-white">${t.amount} ETH</p>
+                    </div>`;
             });
 
             const avgPrice = totalEth > 0 ? (totalCost / totalEth) : 0;
             const pnl = avgPrice > 0 ? ((currentPrice - avgPrice) / avgPrice * 100) : 0;
 
-            document.getElementById('total-eth').innerText = `${totalEth.toFixed(4)} ETH`;
-            document.getElementById('avg-price').innerText = `$${avgPrice.toLocaleString(undefined, {maximumFractionDigits:2})}`;
+            document.getElementById('total-eth').innerText = `${totalEth.toFixed(3)} ETH`;
+            document.getElementById('avg-price').innerText = `$${avgPrice.toLocaleString(undefined, {maximumFractionDigits: 2})}`;
             
             const pnlEl = document.getElementById('pnl-display');
             pnlEl.innerText = `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}%`;
-            pnlEl.className = `text-2xl font-bold mt-1 ${pnl >= 0 ? 'text-green-500' : 'text-red-500'}`;
+            pnlEl.className = `text-3xl font-black mono tracking-tighter ${pnl >= 0 ? 'text-emerald-500' : 'text-rose-500'}`;
         }
 
-        // Chạy khởi động
-        fetchPrice();
-        fetchBlockchain();
+        function clearTrades() {
+            if(confirm("Xóa lịch sử lệnh?")) {
+                trades = [];
+                localStorage.removeItem('eth_v2_final');
+                updatePortfolio();
+            }
+        }
+
+        // INIT
+        fetchPrice(); fetchBlockchain();
         setInterval(fetchPrice, 5000);
         setInterval(fetchBlockchain, 15000);
     </script>
